@@ -19,6 +19,7 @@ button:active{transform:translateY(3px);box-shadow:0 1px 0 #92400e}
 #touch .grp{display:flex;gap:14px}
 #touch button{pointer-events:auto;width:78px;height:78px;border-radius:50%;font-size:34px;background:rgba(255,255,255,.24);color:#fff;border:3px solid rgba(255,255,255,.65);box-shadow:0 6px 18px rgba(0,0,0,.35);backdrop-filter:blur(3px);user-select:none;-webkit-user-select:none;touch-action:none}
 #touch #J{width:96px;height:96px;font-size:19px;background:rgba(22,163,74,.78)}
+#touch #F{width:84px;height:84px;font-size:17px;background:rgba(234,88,12,.85);display:none}
 #titleUI{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 22px);z-index:6;text-align:center;padding:0 14px}
 #titleUI .row{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:12px}
 #playBtn{font-size:clamp(26px,7vw,38px);padding:16px 54px;border-radius:999px}
@@ -35,7 +36,7 @@ button:active{transform:translateY(3px);box-shadow:0 1px 0 #92400e}
 <canvas id="c"></canvas>
 <div id="hud"></div>
 <button id="menuBtn" class="pill blue" onclick="show('menu')">☰ Menu</button>
-<div id="touch"><div class="grp"><button id="L">◀</button><button id="R">▶</button></div><button id="J">JUMP ⬆</button></div>
+<div id="touch"><div class="grp"><button id="L">◀</button><button id="R">▶</button></div><div class="grp"><button id="F">🔥 FIRE</button><button id="J">JUMP ⬆</button></div></div>
 <div id="titleUI">
   <button id="playBtn" class="green" onclick="play()">▶ PLAY</button>
   <div class="row">
@@ -59,7 +60,9 @@ function resize(){const dpr=Math.min(2,devicePixelRatio||1),w=innerWidth,h=inner
 addEventListener('resize',resize);
 function fs(){const el=document.getElementById('game');(el.requestFullscreen||el.webkitRequestFullscreen||(()=>{})).call(el)}
 const IMG={};let loaded=0;
-['cover','bg1','bg2','marcus','dre','duke','tasha','thorn','grubbs']
+['cover','bg1','bg2','marcus','dre','duke','tasha','thorn','grubbs',
+'marcus1','marcus2','marcus3','marcus4','marcus5','dre1','dre2','dre3','dre4','dre5',
+'duke1','duke2','duke3','duke4','duke5']
 .forEach(n=>{const im=new Image();im.onload=()=>loaded++;im.src=n+(n==='cover'?'.jpg':n.includes('bg')?'.jpg':'.webp');IMG[n.split('/').pop()]=im});
 const WORLDS=[
 ["Tasha's Block",0,0],["Sunny Lawns",0,12],["Sunflower Fields",0,25],["Bayou Loop",1,-15],
@@ -72,6 +75,7 @@ const WORLDS=[
 let world=+(localStorage.getItem('yb-world')||0),unlocked=+(localStorage.getItem('yb-unlocked')||0);
 let keys={},state='title',cam=0,score=0,flowers=0,coinsGot=0,lives=3,time=0,shake=0,invuln=0,GY=800;
 let plats=[],enemies=[],items=[],parts=[],goalX=4250,bgCache={};
+let fire=0,fireballs=[],powers=[],popups=[],shootCd=0,shootTurn=0,landSquash=0;
 resize();
 function rnd(s){return()=>((s=(s*1103515245+12345)%2147483648)/2147483648)}
 function level(){const r=rnd(1234+world*777);plats=[];let px=-200;
@@ -82,11 +86,14 @@ function level(){const r=rnd(1234+world*777);plats=[];let px=-200;
  for(let i=0;i<n;i++){const ex=760+i*(3050/n)+r()*110;
   enemies.push({x:ex,w:118,h:92,vx:(i%2?1:-1)*(1.15+world*.06),min:ex-140,max:ex+140,dead:false,squash:0,ph:r()*9})}
  items=[];for(let i=0;i<32;i++)items.push({x:340+i*122,y:-(150+(i%4)*105),taken:false,coin:i%3===0});
- goalX=4380;parts=[]}
+ powers=[{x:1050,y:-128,kind:'fire',taken:false},{x:2150,y:-128,kind:'fire',taken:false},
+  {x:3250,y:-128,kind:'fire',taken:false},{x:1620,y:-300,kind:'heart',taken:false},
+  {x:3750,y:-300,kind:'heart',taken:false}];
+ goalX=4380;parts=[];fireballs=[];popups=[]}
 let p,dre,dog;
 function reset(full){if(full){score=0;flowers=0;coinsGot=0;lives=3;level()}
- p={x:90,y:GY-195,w:72,h:195,vx:0,vy:0,face:1,ground:false,jumps:0,run:0};
- dre={x:0,y:GY-187,vy:0};dog={x:-110,y:GY-117,vy:0};cam=0;invuln=0}
+ p={x:90,y:GY-195,w:72,h:195,vx:0,vy:0,face:1,ground:false,jumps:0,run:0,phase:0};
+ dre={x:0,y:GY-187,vy:0,px:0,phase:0};dog={x:-110,y:GY-117,vy:0,px:0,phase:0};cam=0;invuln=0;if(full)fire=0}
 reset(true);
 addEventListener('keydown',e=>{keys[e.key]=true;
  if([' ','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
@@ -96,29 +103,37 @@ function bind(id,k){const b=document.getElementById(id);
  const on=e=>{e.preventDefault();keys[k]=true},off=e=>{e.preventDefault();keys[k]=false};
  b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);
  b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off)}
-bind('L','ArrowLeft');bind('R','ArrowRight');bind('J',' ');
+bind('L','ArrowLeft');bind('R','ArrowRight');bind('J',' ');bind('F','Fire');
 cv.addEventListener('pointerdown',()=>{if(state!=='play')play()});
 function setUI(){touchUI.style.display=state==='play'?'flex':'none';
  titleUI.style.display=state==='play'?'none':'block'}
 function play(){if(state==='win'){world=Math.min(24,world+1);localStorage.setItem('yb-world',world);reset(true)}
  if(state==='over')reset(true);state='play';hidePanel();setUI()}
-function hurt(fall){if(invuln>0&&!fall)return;lives--;shake=14;burst(p.x+36,p.y+90,'#f87171',16);
+function hurt(fall){if(invuln>0&&!fall)return;
+ if(fire>0&&!fall){fire=0;invuln=110;shake=8;popup(p.x+36,p.y-30,'🔥 Fire lost!','#fdba74');burst(p.x+36,p.y+90,'#fb923c',18);return}
+ lives--;shake=14;burst(p.x+36,p.y+90,'#f87171',16);
  if(lives<=0){state='over';setUI()}else{const s=score,f=flowers,c=coinsGot;reset(false);score=s;flowers=f;coinsGot=c;invuln=100}}
 function burst(bx,by,col,n){for(let i=0;i<n;i++)parts.push({x:bx,y:by,vx:(Math.random()-.5)*9,vy:-Math.random()*8-2,life:34+Math.random()*22,col:col,r:3+Math.random()*5})}
+function popup(px,py,txt,col){popups.push({x:px,y:py,txt:txt,col:col||'#fff',life:95})}
 let jumpHeld=false,lastHud='';
-function step(){time++;if(invuln>0)invuln--;if(shake>0)shake--;
+function step(){time++;if(invuln>0)invuln--;if(shake>0)shake--;if(landSquash>0)landSquash--;if(shootCd>0)shootCd--;if(fire>0)fire--;
  if(state==='play'){
   const L=keys.ArrowLeft||keys.a,R=keys.ArrowRight||keys.d,J=keys[' ']||keys.ArrowUp||keys.w;
-  p.vx=L?-6.4:R?6.4:0;if(L)p.face=-1;if(R)p.face=1;
-  if(p.vx&&p.ground){p.run+=.32;if(time%7===0)parts.push({x:p.x+36-p.face*30,y:p.y+p.h-6,vx:-p.face*2,vy:-1.4,life:24,col:'rgba(255,255,255,.85)',r:6})}
+  const target=L?-6.6:R?6.6:0;
+  p.vx+=(target-p.vx)*(p.ground?.16:.07);if(Math.abs(p.vx)<.08&&!target)p.vx=0;
+  if(L)p.face=-1;if(R)p.face=1;
+  if(Math.abs(p.vx)>.4&&p.ground){p.phase+=Math.abs(p.vx)*.042;p.run=p.phase;
+   if(time%6===0)parts.push({x:p.x+36-p.face*34,y:p.y+p.h-4,vx:-p.face*2.2,vy:-1.5,life:24,col:'rgba(255,255,255,.85)',r:6})}
   if(J&&!jumpHeld){if(p.ground){p.vy=-19.5;p.ground=false;p.jumps=1;burst(p.x+36,p.y+p.h,'#bbf7d0',8)}
    else if(p.jumps<2){p.vy=-16.5;p.jumps=2;score+=5;burst(dog.x+70,dog.y+80,'#fde047',14)}}jumpHeld=!!J;
   p.vy+=.85;p.x=Math.max(0,p.x+p.vx);const prevB=p.y+p.h;p.y+=p.vy;p.ground=false;
   for(const q of plats){const qy=GY+q.y;
    if(p.x+p.w>q.x+8&&p.x<q.x+q.w-8&&prevB<=qy+16&&p.y+p.h>=qy&&p.vy>=0){
-    p.y=qy-p.h;p.vy=0;p.ground=true;p.jumps=0}}
-  dre.x+=(p.x-105*p.face-dre.x)*.075;dre.y+=(p.y+8-dre.y)*.13;
-  dog.x+=(p.x-215*p.face-dog.x)*.065;dog.y+=(p.y+78-dog.y)*.11;
+    if(p.vy>9&&!p.ground)landSquash=9;p.y=qy-p.h;p.vy=0;p.ground=true;p.jumps=0}}
+  dre.px=dre.x;dog.px=dog.x;
+  dre.x+=(p.x-115*p.face-dre.x)*.085;dre.y+=(p.y+8-dre.y)*.13;
+  dog.x+=(p.x-235*p.face-dog.x)*.075;dog.y+=(p.y+78-dog.y)*.11;
+  dre.phase+=Math.abs(dre.x-dre.px)*.045;dog.phase+=Math.abs(dog.x-dog.px)*.06;
   for(const e of enemies){if(e.dead){if(e.squash>0)e.squash--;continue}
    e.x+=e.vx;if(e.x<e.min||e.x>e.max)e.vx*=-1;const ey=GY-e.h;
    if(p.x<e.x+e.w-14&&p.x+p.w>e.x+14&&p.y<ey+e.h&&p.y+p.h>ey+12){
@@ -127,6 +142,27 @@ function step(){time++;if(invuln>0)invuln--;if(shake>0)shake--;
   for(const c of items){if(!c.taken&&Math.abs(p.x+36-c.x)<62&&Math.abs(p.y+95-(GY+c.y))<95){
    c.taken=true;if(c.coin){coinsGot++;score+=50;burst(c.x,GY+c.y,'#facc15',10)}
    else{flowers++;score+=25;burst(c.x,GY+c.y,'#fde047',10)}}}
+  // 🔥 fire power
+  if(fire>0){
+   if(time%3===0)parts.push({x:p.x+36+(Math.random()-.5)*70,y:p.y+40+Math.random()*130,vx:(Math.random()-.5)*1.6,vy:-2.6-Math.random()*2,life:26,col:Math.random()<.5?'#fb923c':'#facc15',r:5+Math.random()*6});
+   if((keys.Fire||keys.f||keys.x||keys.X)&&shootCd<=0){shootCd=15;shootTurn++;
+    const fromDre=shootTurn%2===0;
+    fireballs.push({x:(fromDre?dre.x+70:p.x+36)+p.face*58,y:(fromDre?dre.y:p.y)+72,vx:p.face*11.5,vy:1.5,life:95});
+    burst((fromDre?dre.x+70:p.x+36)+p.face*58,(fromDre?dre.y:p.y)+72,'#fb923c',7)}}
+  for(const b of fireballs){b.x+=b.vx;b.vy+=.42;b.y+=b.vy;b.life--;
+   if(b.y>GY-16){b.y=GY-16;b.vy=-7.5}
+   if(time%2===0)parts.push({x:b.x,y:b.y,vx:-b.vx*.12,vy:-1,life:20,col:'#f97316',r:6});
+   for(const e of enemies){if(e.dead)continue;const ey=GY-e.h;
+    if(b.x>e.x&&b.x<e.x+e.w&&b.y>ey-16&&b.y<ey+e.h){
+     e.dead=true;e.squash=22;b.life=0;score+=150;
+     popup(e.x+59,ey-24,'🔥 +150','#fdba74');burst(e.x+59,ey+42,'#f97316',26);burst(e.x+59,ey+42,'#facc15',14)}}}
+  fireballs=fireballs.filter(b=>b.life>0);
+  for(const pw of powers){if(!pw.taken&&Math.abs(p.x+36-pw.x)<74&&Math.abs(p.y+95-(GY+pw.y))<115){
+   pw.taken=true;
+   if(pw.kind==='fire'){fire=60*25;score+=200;popup(pw.x,GY+pw.y-84,'🔥 FIRE POWER! Tap FIRE','#fdba74');
+    burst(pw.x,GY+pw.y,'#f97316',30);burst(pw.x,GY+pw.y,'#facc15',18)}
+   else{lives=Math.min(5,lives+1);score+=100;popup(pw.x,GY+pw.y-84,'❤️ +1 LIFE','#fda4af');
+    burst(pw.x,GY+pw.y,'#f472b6',24)}}}
   if(p.y>VH+120)hurt(true);
   if(p.x>goalX){state='win';score+=500;unlocked=Math.max(unlocked,Math.min(24,world+1));
    localStorage.setItem('yb-unlocked',unlocked);burst(goalX,GY-220,'#f472b6',42);setUI()}
@@ -134,6 +170,7 @@ function step(){time++;if(invuln>0)invuln--;if(shake>0)shake--;
  }
  for(const q of parts){q.x+=q.vx;q.y+=q.vy;q.vy+=.25;q.life--}
  parts=parts.filter(q=>q.life>0);
+ for(const q of popups){q.y-=1.1;q.life--}popups=popups.filter(q=>q.life>0);
  draw();requestAnimationFrame(step)}
 function bgFor(w){const key=w;if(bgCache[key])return bgCache[key];
  const src=IMG[WORLDS[w][1]?'bg2':'bg1'];if(!src||!src.naturalWidth)return null;
@@ -207,11 +244,45 @@ function coin(cx,cy){x.save();x.translate(cx,cy);const sq=Math.abs(Math.cos(time
  x.fillStyle=g;x.beginPath();x.arc(0,0,27,0,7);x.fill();
  x.shadowBlur=0;x.strokeStyle='#92400e';x.lineWidth=3.4;x.beginPath();x.arc(0,0,20,0,7);x.stroke();
  x.fillStyle='#92400e';x.font='900 25px system-ui';x.textAlign='center';x.fillText('⚜',0,9);x.restore();x.textAlign='left'}
-function sprite(img,cx,feetY,h,face,bob,tilt){if(!img||!img.naturalWidth)return;
+function sprite(img,cx,feetY,h,face,bob,tilt,sqx,sqy,glow){if(!img||!img.naturalWidth)return;
  const w=h*img.naturalWidth/img.naturalHeight;
- x.save();x.translate(cx,feetY+bob);x.rotate(tilt||0);x.scale(face||1,1);
+ x.save();x.translate(cx,feetY+bob);x.rotate(tilt||0);x.scale((face||1)*(sqx||1),sqy||1);
  x.fillStyle='rgba(0,0,0,.28)';x.beginPath();x.ellipse(0,4,w*.34,11,0,0,7);x.fill();
+ if(glow){x.shadowColor='rgba(249,115,22,.95)';x.shadowBlur=34}
  x.drawImage(img,-w/2,-h,w,h);x.restore()}
+function frameImg(name,moving,airborne,phase){
+ if(airborne&&IMG[name+'5']&&IMG[name+'5'].naturalWidth)return IMG[name+'5'];
+ if(moving){const f=IMG[name+(1+(Math.floor(phase)%4))];
+  if(f&&f.naturalWidth)return f}
+ return IMG[name]}
+function fireFlower(cx,cy){const bob=Math.sin(time/10+cx)*8,fl=1+Math.sin(time/4+cx)*.07;
+ x.save();x.translate(cx,cy+bob);
+ x.strokeStyle='#15803d';x.lineWidth=9;x.lineCap='round';
+ x.beginPath();x.moveTo(0,86);x.quadraticCurveTo(8,44,0,16);x.stroke();
+ x.fillStyle='#22c55e';x.beginPath();x.ellipse(-26,58,27,12,-.6,0,7);x.fill();
+ x.beginPath();x.ellipse(28,70,27,12,.6,0,7);x.fill();
+ x.shadowColor='rgba(249,115,22,.95)';x.shadowBlur=34;
+ for(let i=0;i<9;i++){const a=i/9*Math.PI*2+Math.sin(time/16)*.14;
+  x.save();x.rotate(a);x.scale(fl,1);
+  const g=x.createLinearGradient(20,0,66,0);
+  g.addColorStop(0,'#facc15');g.addColorStop(.55,'#f97316');g.addColorStop(1,'#dc2626');
+  x.fillStyle=g;x.beginPath();x.moveTo(14,-13);
+  x.quadraticCurveTo(52,-20,68,0);x.quadraticCurveTo(52,20,14,13);x.closePath();x.fill();x.restore()}
+ x.shadowBlur=0;const cg=x.createRadialGradient(-8,-9,3,0,0,30);
+ cg.addColorStop(0,'#fef9c3');cg.addColorStop(1,'#f59e0b');x.fillStyle=cg;
+ x.beginPath();x.arc(0,0,29,0,7);x.fill();
+ x.fillStyle='#451a03';circ(-10,-4,4,'#451a03');circ(10,-4,4,'#451a03');
+ x.strokeStyle='#451a03';x.lineWidth=4;x.beginPath();x.arc(0,4,13,.15*Math.PI,.85*Math.PI);x.stroke();
+ x.restore()}
+function heartPickup(cx,cy){const bob=Math.sin(time/10+cx)*8,s=1+Math.sin(time/7+cx)*.08;
+ x.save();x.translate(cx,cy+bob);x.scale(s,s);
+ x.shadowColor='rgba(244,114,182,.95)';x.shadowBlur=28;
+ const g=x.createLinearGradient(0,-34,0,38);g.addColorStop(0,'#fda4af');g.addColorStop(1,'#e11d48');
+ x.fillStyle=g;x.beginPath();x.moveTo(0,36);
+ x.bezierCurveTo(-52,2,-40,-38,-16,-38);x.bezierCurveTo(-4,-38,0,-28,0,-20);
+ x.bezierCurveTo(0,-28,4,-38,16,-38);x.bezierCurveTo(40,-38,52,2,0,36);x.fill();
+ x.shadowBlur=0;x.fillStyle='rgba(255,255,255,.75)';
+ x.beginPath();x.ellipse(-17,-18,10,6,-.7,0,7);x.fill();x.restore()}
 function draw(){
  x.setTransform(SCALE,0,0,SCALE,0,0);
  if(state==='title'){drawTitle();updateHud();return}
@@ -222,6 +293,13 @@ function draw(){
  for(const c of items){if(c.taken)continue;const sx=c.x-cam;if(sx<-60||sx>VW+60)continue;
   const bob=Math.sin(time/11+c.x)*7;
   if(c.coin)coin(sx,GY+c.y+bob);else sunflower(sx,GY+c.y+bob,1.15)}
+ for(const pw of powers){if(pw.taken)continue;const sx=pw.x-cam;if(sx<-120||sx>VW+120)continue;
+  if(pw.kind==='fire')fireFlower(sx,GY+pw.y);else heartPickup(sx,GY+pw.y)}
+ for(const b of fireballs){const sx=b.x-cam;
+  x.save();x.shadowColor='rgba(249,115,22,1)';x.shadowBlur=30;
+  const g=x.createRadialGradient(sx-6,b.y-6,2,sx,b.y,24);
+  g.addColorStop(0,'#fef9c3');g.addColorStop(.45,'#fb923c');g.addColorStop(1,'#dc2626');
+  x.fillStyle=g;x.beginPath();x.arc(sx,b.y,21+Math.sin(time/2+b.x)*3,0,7);x.fill();x.restore()}
  for(const e of enemies){const sx=e.x-cam;if(sx<-160||sx>VW+160)continue;
   if(e.dead){if(e.squash>0)sprite(IMG.thorn,sx+59,GY,52,e.vx>0?1:-1,0,0);continue}
   const bob=-Math.abs(Math.sin(time/9+e.ph))*13;
@@ -247,17 +325,29 @@ function draw(){
   sprite(IMG.tasha,gx+76,GY,222,1,Math.sin(time/10)*6,Math.sin(time/14)*.04);
   if(world>=20)sprite(IMG.grubbs,gx+268,GY,198,-1,Math.sin(time/8)*4,0);
  }
- const runBob=p.ground&&p.vx?-Math.abs(Math.sin(p.run))*13:0;
- const airTilt=p.ground?0:Math.max(-.14,Math.min(.2,p.vy*.008))*p.face;
- sprite(IMG.duke,dog.x-cam+72,dog.y+136,150,p.face,
-   p.vx?-Math.abs(Math.sin(p.run*1.35))*11:Math.sin(time/12)*3,airTilt*.6);
- sprite(IMG.dre,dre.x-cam+40,dre.y+224,212,p.face,
-   p.vx?-Math.abs(Math.sin(p.run+.7))*12:Math.sin(time/13)*3,airTilt);
+ const moving=Math.abs(p.vx)>.5,air=!p.ground;
+ const runBob=moving&&p.ground?-Math.abs(Math.sin(p.phase*Math.PI))*9:0;
+ const airTilt=air?Math.max(-.12,Math.min(.18,p.vy*.007))*p.face:(moving?.045*p.face:0);
+ const sq=landSquash>0?landSquash/9:0;
+ const stretch=air?Math.max(-.06,Math.min(.1,-p.vy*.004)):0;
+ const breathe=moving||air?1:1+Math.sin(time/16)*.012;
+ sprite(frameImg('duke',moving,air,dog.phase),dog.x-cam+72,dog.y+136,150,p.face,
+   moving&&p.ground?-Math.abs(Math.sin(dog.phase*Math.PI))*7:Math.sin(time/12)*3,airTilt*.6,
+   1+sq*.1,1-sq*.08+stretch,false);
+ sprite(frameImg('dre',moving,air,dre.phase),dre.x-cam+40,dre.y+224,212,p.face,
+   moving&&p.ground?-Math.abs(Math.sin(dre.phase*Math.PI))*8:Math.sin(time/13)*3,airTilt,
+   (1+sq*.13)*breathe,1-sq*.11+stretch,fire>0);
  if(!(invuln>0&&Math.floor(time/5)%2===0))
-  sprite(IMG.marcus,p.x-cam+36,p.y+p.h+16,240,p.face,runBob,airTilt);
+  sprite(frameImg('marcus',moving,air,p.phase),p.x-cam+36,p.y+p.h+16,240,p.face,
+   moving||air?runBob:Math.sin(time/15)*3,airTilt,(1+sq*.15)*breathe,1-sq*.13+stretch,fire>0);
  for(const q of parts){x.globalAlpha=Math.max(0,q.life/40);x.fillStyle=q.col;
   x.beginPath();x.arc(q.x-cam,q.y,q.r,0,7);x.fill()}
- x.globalAlpha=1;x.restore();
+ x.globalAlpha=1;
+ x.textAlign='center';x.font='900 30px system-ui';
+ for(const q of popups){x.globalAlpha=Math.min(1,q.life/45);
+  x.shadowColor='rgba(0,0,0,.8)';x.shadowBlur=7;x.fillStyle=q.col;
+  x.fillText(q.txt,q.x-cam,q.y)}
+ x.globalAlpha=1;x.shadowBlur=0;x.textAlign='left';x.restore();
  if(state!=='play')overlay();
  updateHud()}
 function circ(a,b,r,col){x.fillStyle=col;x.beginPath();x.arc(a,b,r,0,7);x.fill()}
@@ -280,7 +370,8 @@ function overlay(){x.fillStyle='rgba(3,32,18,.62)';x.fillRect(0,0,VW,VH);
   :['The thorn critters got you. Run it back, brother!','⭐ '+score+'   🌻 '+flowers];
  lines.forEach((l,i)=>x.fillText(l,VW/2,VH*.3+58+i*42));
  x.shadowBlur=0;x.textAlign='left'}
-function updateHud(){const h=`<span>🌍 ${world+1}/25 ${WORLDS[world][0]}</span><span>❤️ ${lives}</span><span>🌻 ${flowers}</span><span>🪙 ${coinsGot}</span><span>⭐ ${score}</span>`;
+function updateHud(){document.getElementById('F').style.display=(state==='play'&&fire>0)?'block':'none';
+ const h=`<span>🌍 ${world+1}/25 ${WORLDS[world][0]}</span><span>❤️ ${lives}</span><span>🌻 ${flowers}</span><span>🪙 ${coinsGot}</span><span>⭐ ${score}</span>`+(fire>0?`<span>🔥 ${Math.ceil(fire/60)}s</span>`:'');
  if(h!==lastHud){hud.innerHTML=h;lastHud=h}}
 function hidePanel(){panel.style.display='none'}
 function show(kind){panel.style.display='flex';
@@ -296,13 +387,15 @@ function show(kind){panel.style.display='flex';
  if(kind==='rewards')panelBody.innerHTML=`<h2>🏆 Rewards &amp; Incentives</h2>
   <p>🌻 Sunflower = <b>25 points</b> &nbsp; 🪙 Gold coin = <b>50 points</b><br>
   🌵 Stomp a thorn critter = <b>100 points</b> &nbsp; 🐕 Duke double-jump = <b>5 points</b><br>
+  🔥 <b>Fire Flower</b> = fire-power for 25 seconds — tap <b>FIRE</b> (or F key) and Marcus &amp; Dre shoot bouncing fireballs, <b>150 points</b> per critter burned! Getting hit while on fire only loses the fire, not a life.<br>
+  ❤️ <b>Heart</b> = +1 life (up to 5).<br>
   🏠 Clear a world = <b>500 points</b></p>
   <p>⭐ <b>Stars:</b> 1,000 pts = Bronze Yard Star • 2,500 = Silver • 5,000 = Gold • 10,000 = <b>Yard Brothers Legend</b></p>
   <p>❤️ 3 lives per run. Beat World 25, Grubbs' Fortress, to bring Tasha home for good!</p>
   <p>Progress saves on this device: unlocked through <b>World ${unlocked+1}</b>.</p>`;
  if(kind==='faq')panelBody.innerHTML=`<h2>❓ FAQ &amp; Rules</h2>
   <p><b>What's the story?</b> Marcus and Dre are Black landscaper brothers in South Louisiana — “We cut it, we edge it, we make it pretty.” Greedy Mr. Grubbs locked Marcus's baby mama Tasha on his overgrown estate. Run, jump and stomp through 25 vibrant worlds with big dog Duke to bring her home. Family first — nobody gets left behind.</p>
-  <p><b>How do I play?</b> ◀ ▶ buttons or arrow keys to run. JUMP / Space to jump — tap again in mid-air for Duke's boost. Land on top of purple thorn critters to stomp them; touching their sides costs a life. Don't fall in the ditches!</p>
+  <p><b>How do I play?</b> ◀ ▶ buttons or arrow keys to run. JUMP / Space to jump — tap again in mid-air for Duke's boost. Land on top of purple thorn critters to stomp them; touching their sides costs a life. Don't fall in the ditches! Grab a 🔥 Fire Flower and tap the FIRE button to blast critters from a distance.</p>
   <p><b>How do I win?</b> Reach Tasha's house at the end of each world. Clear all 25 to finish the rescue.</p>
   <p><b>Is it free?</b> Yes — play free, no downloads, phones and computers. Tap ⛶ Fullscreen for the biggest view; turn your phone sideways for a wide view too.</p>
   <p><b>Who made it?</b> Created by <b>Al Lightfoot</b>. Original characters: Marcus, Dre, Duke and Tasha.</p>`}
