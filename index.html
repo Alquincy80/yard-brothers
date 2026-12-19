@@ -1,0 +1,277 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Yard Brothers: Save Tasha! — Created by Al Lightfoot</title>
+<meta name="description" content="Marcus, Dre and big dog Duke rescue Tasha across 25 vibrant South Louisiana worlds. Created by Al Lightfoot.">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#06281a;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;text-align:center;overflow-x:hidden}
+#wrap{max-width:1100px;margin:0 auto;padding:6px}
+#hud{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;font-weight:800;margin:6px 0;font-size:clamp(13px,2.4vw,18px)}
+#hud span{background:rgba(255,255,255,.12);padding:5px 12px;border-radius:999px}
+canvas{width:100%;height:auto;display:block;border:4px solid #16a34a;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.5);touch-action:none;background:#7dd3fc}
+.bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+button{font-size:clamp(15px,2.6vw,20px);padding:12px 20px;border-radius:14px;border:0;background:linear-gradient(#fde047,#f59e0b);color:#422006;font-weight:900;cursor:pointer;box-shadow:0 4px 0 #92400e}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 #92400e}
+button.green{background:linear-gradient(#4ade80,#16a34a);color:#052e16;box-shadow:0 4px 0 #14532d}
+button.blue{background:linear-gradient(#7dd3fc,#0284c7);color:#082f49;box-shadow:0 4px 0 #075985}
+.touch{display:flex;justify-content:space-between;max-width:1100px;margin:4px auto}
+.touch button{font-size:30px;padding:16px 30px;user-select:none;-webkit-user-select:none}
+#panel{display:none;text-align:left;background:#fff;color:#14532d;border-radius:16px;padding:18px 22px;margin:10px auto;max-width:900px;line-height:1.5}
+#panel h2{margin-top:0}#panel .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+#panel .grid button{font-size:14px;padding:10px 6px}
+small{opacity:.85}
+</style></head><body><div id="wrap">
+<div id="hud"></div>
+<canvas id="c" width="960" height="540"></canvas>
+<div class="touch"><div><button id="L">◀</button> <button id="R">▶</button></div><button id="J" class="green">JUMP ⬆</button></div>
+<div class="bar">
+<button class="green" onclick="play()">▶ PLAY</button>
+<button class="blue" onclick="show('map')">🗺️ 25 Worlds</button>
+<button onclick="show('rewards')">🏆 Rewards</button>
+<button onclick="show('faq')">❓ FAQ &amp; Rules</button>
+<button class="blue" onclick="document.getElementById('c').requestFullscreen&&document.getElementById('c').requestFullscreen()">⛶ Fullscreen</button>
+</div>
+<div id="panel"></div>
+<p><small>← → move • Space/↑ jump • Double-jump = Duke boost 🐕 • Stomp purple thorn critters • Grab sunflowers 🌻 &amp; gold coins • Reach Tasha!<br>
+<b>Created by Al Lightfoot</b> • Yard Brothers: Save Tasha! • 25 Worlds • Play Free</small></p>
+</div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),hud=document.getElementById('hud'),panel=document.getElementById('panel');
+const cover=new Image();cover.src='cover.jpg';
+const WORLDS=[
+["Tasha's Block","#38bdf8","#fef08a","#22c55e","house"],["Sunny Lawns","#60a5fa","#fde68a","#16a34a","house"],
+["Sunflower Fields","#7dd3fc","#fef9c3","#65a30d","flowers"],["Bayou Loop","#2dd4bf","#ccfbf1","#15803d","bayou"],
+["Frenchmen Street","#f0abfc","#fde68a","#7c3aed","city"],["Beignet Row","#fda4af","#fff7ed","#db2777","city"],
+["Mardi Gras Parade","#a78bfa","#fde047","#16a34a","city"],["Pelican Pier","#38bdf8","#e0f2fe","#0ea5e9","bayou"],
+["Gator Crossing","#34d399","#ecfccb","#166534","bayou"],["Cypress Swamp","#6ee7b7","#fef3c7","#14532d","bayou"],
+["Floating Gardens","#93c5fd","#fce7f3","#22c55e","sky"],["Rainbow Rooftops","#f9a8d4","#fef08a","#f97316","city"],
+["Harvest Acres","#fdba74","#fef3c7","#ea580c","flowers"],["Pumpkin Patch","#fb923c","#ffedd5","#9a3412","flowers"],
+["Firefly Hollow","#312e81","#fef08a","#166534","night"],["Moonlit Bayou","#1e3a8a","#e0e7ff","#155e75","night"],
+["Winter Lawns","#bae6fd","#ffffff","#e2e8f0","snow"],["Candy Cane Lane","#fda4af","#ffffff","#dc2626","snow"],
+["Spring Blossom","#fbcfe8","#fdf2f8","#16a34a","flowers"],["Jazz Festival","#fbbf24","#fef3c7","#b45309","city"],
+["Crawfish Boil Bay","#f87171","#ffedd5","#991b1b","bayou"],["Thunderstorm Ridge","#64748b","#e2e8f0","#334155","sky"],
+["Golden Hour Estates","#f59e0b","#fef3c7","#92400e","house"],["Thorn Jungle","#166534","#bbf7d0","#052e16","bayou"],
+["Grubbs' Fortress","#7c2d12","#fed7aa","#431407","fort"]];
+let world=+(localStorage.getItem('yb-world')||0),unlocked=+(localStorage.getItem('yb-unlocked')||0);
+let keys={},state='title',cam=0,score=0,flowers=0,coinsGot=0,lives=3,time=0,shake=0,invuln=0;
+const G=470;let plats=[],enemies=[],items=[],goalX=3900;
+function rnd(s){return()=>((s=(s*1103515245+12345)%2147483648)/2147483648)}
+function level(){const r=rnd(1234+world*777);plats=[];let px=0;
+ while(px<3900){let w=520+r()*260;plats.push({x:px,y:G,w:w,h:70});px+=w+70+r()*70}
+ plats.push({x:3900,y:G,w:700,h:70});
+ for(let i=0;i<14;i++)plats.push({x:280+i*285+r()*80,y:300-(i%3)*72,w:150,h:24});
+ enemies=[];let n=5+Math.min(9,world);
+ for(let i=0;i<n;i++){let ex=650+i*(3300/n)+r()*120;enemies.push({x:ex,y:G-46,w:48,h:46,vx:(i%2?1:-1)*(1+world*.05),min:ex-130,max:ex+130,dead:false})}
+ items=[];for(let i=0;i<30;i++)items.push({x:300+i*128,y:190+(i%4)*58,taken:false,coin:i%3===0});
+ goalX=4250}
+let p,dog,dre;
+function reset(full){if(full){score=0;flowers=0;coinsGot=0;lives=3;level()}
+ p={x:70,y:G-92,w:44,h:92,vx:0,vy:0,face:1,ground:false,jumps:0,run:0};
+ dre={x:10,y:G-92};dog={x:-60,y:G-58};cam=0;invuln=0}
+reset(true);
+addEventListener('keydown',e=>{keys[e.key]=true;if([' ','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();if(state!=='play'&&(e.key===' '||e.key==='Enter'))play()});
+addEventListener('keyup',e=>keys[e.key]=false);
+function bind(id,k){let b=document.getElementById(id);b.onpointerdown=e=>{e.preventDefault();keys[k]=true};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=false}
+bind('L','ArrowLeft');bind('R','ArrowRight');bind('J',' ');
+cv.onclick=()=>{if(state!=='play')play()};
+function play(){if(state==='win'){world=Math.min(24,world+1);reset(true)}if(state==='over')reset(true);state='play';panel.style.display='none'}
+function hurt(fall){if(invuln>0&&!fall)return;lives--;shake=12;if(lives<=0)state='over';else{let s=score,f=flowers,c=coinsGot;reset(false);score=s;flowers=f;coinsGot=c;invuln=90}}
+let jumpHeld=false;
+function step(){time++;if(invuln>0)invuln--;if(shake>0)shake--;
+ if(state==='play'){
+  let L=keys.ArrowLeft||keys.a,R=keys.ArrowRight||keys.d,J=keys[' ']||keys.ArrowUp||keys.w;
+  p.vx=L?-5.2:R?5.2:0;if(L)p.face=-1;if(R)p.face=1;if(p.vx&&p.ground)p.run+=.35;
+  if(J&&!jumpHeld){if(p.ground){p.vy=-14.5;p.ground=false;p.jumps=1}else if(p.jumps<2){p.vy=-12;p.jumps=2;score+=5}}jumpHeld=!!J;
+  p.vy+=.68;p.x=Math.max(0,p.x+p.vx);p.y+=p.vy;p.ground=false;
+  for(let q of plats){if(p.x+p.w>q.x&&p.x<q.x+q.w&&p.y+p.h>=q.y&&p.y+p.h<=q.y+34&&p.vy>=0){p.y=q.y-p.h;p.vy=0;p.ground=true;p.jumps=0}}
+  dre.x+=(p.x-78*p.face-dre.x)*.07;dre.y+=(p.y-dre.y)*.14;
+  dog.x+=(p.x-140*p.face-dog.x)*.06;dog.y+=(p.y+40-dog.y)*.12;
+  for(let e of enemies){if(e.dead)continue;e.x+=e.vx;if(e.x<e.min||e.x>e.max)e.vx*=-1;
+   if(p.x<e.x+e.w&&p.x+p.w>e.x&&p.y<e.y+e.h&&p.y+p.h>e.y){
+    if(p.vy>2&&p.y+p.h-e.y<30){e.dead=true;p.vy=-11;score+=100}else hurt()}}
+  for(let c of items){if(!c.taken&&Math.abs(p.x+22-c.x)<44&&Math.abs(p.y+46-c.y)<58){c.taken=true;if(c.coin){coinsGot++;score+=50}else{flowers++;score+=25}}}
+  if(p.y>620)hurt(true);
+  if(p.x>goalX){state='win';score+=500;unlocked=Math.max(unlocked,Math.min(24,world+1));
+   localStorage.setItem('yb-unlocked',unlocked);localStorage.setItem('yb-world',Math.min(24,world+1))}
+  cam=Math.max(0,Math.min(3700,p.x-360));
+ }
+ draw();requestAnimationFrame(step)}
+function rr(a,b,w,h,r,col){x.fillStyle=col;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()}
+function circ(a,b,r,col){x.fillStyle=col;x.beginPath();x.arc(a,b,r,0,7);x.fill()}
+function draw(){
+ const W=WORLDS[world],theme=W[4];
+ x.save();if(shake)x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+ let sky=x.createLinearGradient(0,0,0,540);sky.addColorStop(0,W[1]);sky.addColorStop(.65,W[2]);sky.addColorStop(1,'#fefce8');
+ x.fillStyle=sky;x.fillRect(-20,-20,1000,580);
+ // sun/moon + clouds + floating islands
+ circ(850,74,theme==='night'?30:42,theme==='night'?'#fef9c3':'#fde047');
+ x.fillStyle='rgba(255,255,255,.92)';
+ for(let i=0;i<7;i++){let cx=((i*230-cam*.12)%1150+1150)%1150-100,cy=45+(i%3)*38;
+  x.beginPath();x.ellipse(cx,cy,58,22,0,0,7);x.ellipse(cx+38,cy+6,42,17,0,0,7);x.fill()}
+ for(let i=0;i<4;i++){let ix=((i*420+160-cam*.2)%1250+1250)%1250-140,iy=110+(i%2)*55;
+  x.fillStyle='#65a30d';x.beginPath();x.ellipse(ix,iy,72,20,0,0,7);x.fill();
+  x.fillStyle='#92400e';x.beginPath();x.moveTo(ix-58,iy+8);x.lineTo(ix+58,iy+8);x.lineTo(ix,iy+58);x.fill();
+  circ(ix-30,iy-18,17,'#16a34a');circ(ix+24,iy-14,13,'#22c55e')}
+ // distant scenery by theme
+ for(let i=0;i<8;i++){let bx=((i*300-cam*.35)%1300+1300)%1300-170;
+  if(theme==='city'||theme==='house'||theme==='fort'){
+   let cols=['#fde68a','#fbcfe8','#a5f3fc','#ddd6fe','#fed7aa','#bbf7d0'];
+   rr(bx,300,150,175,6,cols[i%6]);x.fillStyle=theme==='fort'?'#431407':'#991b1b';
+   x.beginPath();x.moveTo(bx-12,302);x.lineTo(bx+75,238);x.lineTo(bx+162,302);x.fill();
+   x.fillStyle='#fff';for(let wy=0;wy<3;wy++)for(let wx=0;wx<3;wx++)x.fillRect(bx+18+wx*44,322+wy*44,24,30);
+   rr(bx+58,412,36,63,5,'#78350f');
+  }else{ // trees / cypress
+   x.fillStyle='#78350f';x.fillRect(bx+62,330,16,145);
+   circ(bx+70,300,62,'#15803d');circ(bx+28,330,42,'#16a34a');circ(bx+112,330,44,'#22c55e');
+   x.strokeStyle='rgba(101,163,13,.75)';x.lineWidth=5;
+   for(let m=0;m<5;m++){x.beginPath();x.moveTo(bx+25+m*24,330);x.quadraticCurveTo(bx+18+m*24,385,bx+28+m*24,425);x.stroke()}
+  }}
+ if(theme==='bayou'||theme==='night'){x.fillStyle='rgba(14,116,233,.55)';x.fillRect(0,492,960,48);
+  x.fillStyle='rgba(255,255,255,.5)';for(let i=0;i<14;i++)x.fillRect((i*97+time*1.4)%1000-20,502+(i%3)*12,42,3);
+  x.font='30px serif';x.fillText('🐊',((700-cam*.5)%1100+1100)%1100-60,522)}
+ if(theme==='snow'){x.fillStyle='#fff';for(let i=0;i<70;i++)circ((i*137+time*(1+i%3))%960,(i*89+time*2)%540,3,'#fff')}
+ if(theme==='night'){x.fillStyle='#fef08a';for(let i=0;i<36;i++)circ((i*173+Math.sin(time/20+i)*18)%960,60+(i*67)%360,2.5,'#fef08a')}
+ // platforms: grassy floating-island style like cover
+ for(let q of plats){let sx=q.x-cam;if(sx+q.w<-40||sx>1000)continue;
+  let dirt=x.createLinearGradient(0,q.y,0,q.y+q.h+34);dirt.addColorStop(0,'#a16207');dirt.addColorStop(1,'#451a03');
+  x.fillStyle=dirt;x.beginPath();x.moveTo(sx,q.y+14);x.lineTo(sx+q.w,q.y+14);
+  x.lineTo(sx+q.w-26,q.y+q.h+30);x.lineTo(sx+q.w/2,q.y+q.h+52);x.lineTo(sx+26,q.y+q.h+30);x.closePath();x.fill();
+  rr(sx-4,q.y-6,q.w+8,30,14,theme==='snow'?'#f8fafc':W[3]);
+  x.fillStyle=theme==='snow'?'#e2e8f0':'#4ade80';
+  for(let gx=sx+8;gx<sx+q.w-8;gx+=26){x.beginPath();x.moveTo(gx,q.y-4);x.lineTo(gx+5,q.y-18);x.lineTo(gx+10,q.y-4);x.fill()}
+  // sunflowers / flowers on ground
+  if(q.h>30)for(let fx=sx+34;fx<sx+q.w-20;fx+=150)flower(fx,q.y-16,1)}
+ for(let c of items){if(c.taken)continue;let sx=c.x-cam;if(sx<-40||sx>1000)continue;
+  let bob=Math.sin(time/11+c.x)*5;
+  if(c.coin){circ(sx,c.y+bob,17,'#facc15');circ(sx,c.y+bob,12,'#fde047');
+   x.fillStyle='#a16207';x.font='bold 15px system-ui';x.textAlign='center';x.fillText('⚜',sx,c.y+bob+5);x.textAlign='left'}
+  else flower(sx,c.y+bob,1.5)}
+ for(let e of enemies){if(e.dead)continue;let sx=e.x-cam;if(sx<-70||sx>1030)continue;thorn(sx+24,e.y+24)}
+ // goal: Tasha's house
+ let gx=goalX-cam;
+ if(gx>-260&&gx<1100){rr(gx,G-190,210,190,10,'#fef3c7');
+  x.fillStyle='#b91c1c';x.beginPath();x.moveTo(gx-22,G-188);x.lineTo(gx+105,G-272);x.lineTo(gx+232,G-188);x.fill();
+  rr(gx+78,G-105,54,105,8,'#78350f');x.fillStyle='#bae6fd';x.fillRect(gx+18,G-158,42,42);x.fillRect(gx+150,G-158,42,42);
+  drawTasha(gx+38,G-92);
+  rr(gx+18,G-310,174,36,12,'#14532d');x.fillStyle='#fff';x.font='bold 21px system-ui';x.textAlign='center';
+  x.fillText(world===24?'SAVE TASHA! ❤️':'TASHA! ❤️',gx+105,G-285);x.textAlign='left'}
+ drawDuke(dog.x-cam,dog.y,p.face);
+ drawBro(dre.x-cam,dre.y,p.face,false);
+ drawBro(p.x-cam,p.y,p.face,true);
+ if(invuln>0&&Math.floor(time/5)%2===0){x.fillStyle='rgba(255,255,255,.35)';x.fillRect(0,0,960,540)}
+ x.restore();
+ hud.innerHTML=`<span>🌍 World ${world+1}/25: ${W[0]}</span><span>❤️ ${lives}</span><span>🌻 ${flowers}</span><span>🪙 ${coinsGot}</span><span>⭐ ${score}</span>`;
+ if(state!=='play')overlay();
+}
+function flower(cx,cy,s){x.strokeStyle='#15803d';x.lineWidth=4*s;x.beginPath();x.moveTo(cx,cy+16*s);x.lineTo(cx,cy+34*s);x.stroke();
+ for(let i=0;i<10;i++){let a=i/10*Math.PI*2;circ(cx+Math.cos(a)*13*s,cy+Math.sin(a)*13*s,8*s,'#facc15')}
+ circ(cx,cy,10*s,'#78350f')}
+function thorn(cx,cy){x.strokeStyle='#581c87';x.lineWidth=5;
+ for(let i=0;i<14;i++){let a=i/14*Math.PI*2;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(a)*34,cy+Math.sin(a)*34);x.stroke()}
+ circ(cx,cy,27,'#7e22ce');circ(cx-9,cy-5,6,'#fde047');circ(cx+10,cy-5,6,'#fde047');
+ x.fillStyle='#111';circ(cx-9,cy-5,2.5,'#111');circ(cx+10,cy-5,2.5,'#111');
+ x.fillStyle='#fff';for(let i=0;i<5;i++){x.beginPath();x.moveTo(cx-14+i*7,cy+11);x.lineTo(cx-10+i*7,cy+20);x.lineTo(cx-6+i*7,cy+11);x.fill()}}
+function drawBro(sx,sy,face,isMarcus){
+ const run=p.ground&&p.vx?Math.sin(p.run)*13:0,air=!p.ground;
+ x.save();x.translate(sx+22,sy);x.scale(face,1);
+ // shadow
+ x.fillStyle='rgba(0,0,0,.22)';x.beginPath();x.ellipse(0,94,30,8,0,0,7);x.fill();
+ // legs: Marcus khaki, Dre shorts; green/orange sneakers like cover
+ x.strokeStyle=isMarcus?'#d6b48a':'#5b3a24';x.lineWidth=15;x.lineCap='round';
+ x.beginPath();x.moveTo(-6,58);x.lineTo(-8+run,84);x.stroke();
+ x.beginPath();x.moveTo(8,58);x.lineTo(10-run,84);x.stroke();
+ if(!isMarcus){rr(-17,50,20,18,5,'#374151');rr(0,50,20,18,5,'#374151')}
+ rr(-22+run,82,27,11,5,'#16a34a');rr(-2-run,82,27,11,5,'#f97316');
+ x.fillStyle='#fff';x.fillRect(-22+run,89,27,4);x.fillRect(-2-run,89,27,4);
+ // green work shirt + white tee
+ rr(-19,22,40,42,10,'#15803d');rr(-7,26,17,34,5,'#fff');
+ x.fillStyle='#dcfce7';x.font='bold 8px system-ui';x.fillText('YARD',8,38);x.fillText('BROS',8,47);
+ // arms + tool: Marcus rake, Dre trimmer
+ x.strokeStyle='#5b3a24';x.lineWidth=12;
+ x.beginPath();x.moveTo(-16,30);x.lineTo(-30,52-run*.5);x.stroke();
+ x.beginPath();x.moveTo(18,30);x.lineTo(34,air?8:46);x.stroke();
+ if(isMarcus){x.strokeStyle='#92400e';x.lineWidth=6;x.beginPath();x.moveTo(-38,62);x.lineTo(28,-16);x.stroke();
+  x.strokeStyle='#374151';x.lineWidth=4;for(let i=0;i<5;i++){x.beginPath();x.moveTo(24+i*6,-20);x.lineTo(34+i*6,-34);x.stroke()}}
+ else{rr(28,-6,34,15,6,'#ea580c');x.strokeStyle='#111';x.lineWidth=5;
+  x.beginPath();x.moveTo(62,2);x.quadraticCurveTo(78,26,58,44);x.stroke()}
+ // head, beard/dreads, cap
+ circ(2,8,19,'#6b4226');
+ x.fillStyle='#111';x.beginPath();x.ellipse(4,20,15,11,0,0,Math.PI);x.fill(); // beard
+ circ(10,6,3,'#111');x.strokeStyle='#fff';x.lineWidth=3;
+ x.beginPath();x.arc(9,13,7,.15,1.7);x.stroke(); // smile
+ x.fillStyle=isMarcus?'#16a34a':'#f97316';
+ x.beginPath();x.ellipse(0,-8,21,12,0,Math.PI,0);x.fill();rr(12,-11,24,7,4,isMarcus?'#15803d':'#16a34a');
+ x.fillStyle='#fff';x.font='bold 8px system-ui';x.fillText(isMarcus?'MARCUS':'DRE',-14,-9);
+ x.restore()}
+function drawDuke(sx,sy,face){x.save();x.translate(sx+44,sy+30);x.scale(face,1);
+ const wag=Math.sin(time/6)*10,run=p.vx?Math.sin(p.run*1.3)*10:0;
+ x.fillStyle='rgba(0,0,0,.22)';x.beginPath();x.ellipse(0,34,44,8,0,0,7);x.fill();
+ x.strokeStyle='#92400e';x.lineWidth=9;x.lineCap='round';
+ x.beginPath();x.moveTo(-42,-8);x.quadraticCurveTo(-62,-26,-56,-38+wag);x.stroke(); // tail
+ x.strokeStyle='#b45309';x.lineWidth=13;
+ x.beginPath();x.moveTo(-28,14);x.lineTo(-30+run,32);x.stroke();
+ x.beginPath();x.moveTo(26,14);x.lineTo(28-run,32);x.stroke();
+ x.fillStyle='#fff';circ(-30+run,33,8,'#fff');circ(28-run,33,8,'#fff');
+ // big pitbull body brown + white chest, green bandana
+ x.fillStyle='#b45309';x.beginPath();x.ellipse(0,0,48,27,0,0,7);x.fill();
+ x.fillStyle='#fff';x.beginPath();x.ellipse(24,6,24,19,0,0,7);x.fill();
+ circ(46,-20,24,'#b45309');x.fillStyle='#fff';x.beginPath();x.ellipse(56,-12,17,13,0,0,7);x.fill();
+ circ(68,-17,6,'#111');circ(48,-27,4,'#111'); // nose, eye
+ x.fillStyle='#92400e';x.beginPath();x.ellipse(34,-40,9,15,-.5,0,7);x.fill(); // ear
+ x.fillStyle='#f472b6';x.beginPath();x.ellipse(60,0,8,13,.4,0,7);x.fill(); // tongue
+ x.fillStyle='#16a34a';x.beginPath();x.moveTo(24,-8);x.lineTo(48,-2);x.lineTo(34,18);x.fill(); // bandana
+ circ(38,12,7,'#facc15');x.fillStyle='#713f12';x.font='bold 6px system-ui';x.textAlign='center';x.fillText('DUKE',38,14);x.textAlign='left';
+ x.restore()}
+function drawTasha(sx,sy){x.save();x.translate(sx,sy);
+ rr(-16,34,34,52,10,'#db2777');circ(1,16,18,'#6b4226');
+ x.fillStyle='#111';x.beginPath();x.ellipse(1,2,20,15,0,Math.PI,0);x.fill();
+ x.fillRect(-19,0,8,38);x.fillRect(13,0,8,38);
+ circ(-6,15,2.6,'#111');circ(8,15,2.6,'#111');
+ x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.arc(1,21,7,.2,2.6);x.stroke();
+ x.strokeStyle='#6b4226';x.lineWidth=10;x.lineCap='round';
+ x.beginPath();x.moveTo(-15,42);x.lineTo(-30,18+Math.sin(time/8)*6);x.stroke();
+ x.beginPath();x.moveTo(16,42);x.lineTo(30,18-Math.sin(time/8)*6);x.stroke();
+ x.restore()}
+function overlay(){
+ if(state==='title'&&cover.complete&&cover.naturalWidth){
+  x.fillStyle='#06281a';x.fillRect(0,0,960,540);x.drawImage(cover,210,0,540,540);
+  let g=x.createLinearGradient(0,380,0,540);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.82)');
+  x.fillStyle=g;x.fillRect(0,380,960,160);
+ }else{x.fillStyle='rgba(4,32,20,.78)';x.fillRect(0,0,960,540)}
+ x.textAlign='center';x.fillStyle='#fff';
+ x.shadowColor='rgba(0,0,0,.8)';x.shadowBlur=8;
+ if(state==='title'){
+  x.font='900 34px system-ui';x.fillText('Marcus, Dre & Duke — rescue Tasha!',480,452);
+  x.font='bold 22px system-ui';x.fillStyle='#fde047';
+  x.fillText('25 Vibrant Worlds • Created by Al Lightfoot',480,484);
+  x.font='900 27px system-ui';x.fillStyle='#4ade80';x.fillText('▶ Tap or press SPACE to play',480,520);
+ }else{
+  x.font='900 52px system-ui';
+  x.fillText(state==='win'?(world===24?'🎉 TASHA IS HOME!':'🎉 World Clear!'):'Game Over',480,190);
+  x.font='bold 25px system-ui';
+  let lines=state==='win'?['Marcus, Dre & Duke did it — family first! ❤️',
+    '⭐ '+score+'   🌻 '+flowers+'   🪙 '+coinsGot,
+    world===24?'You beat all 25 worlds!':'Next: World '+(world+2)+' — '+WORLDS[Math.min(24,world+1)][0]]
+   :['The thorn critters got you. Run it back, brother!','⭐ '+score+'   🌻 '+flowers];
+  lines.forEach((l,i)=>x.fillText(l,480,248+i*40));
+  x.fillStyle='#fde047';x.font='900 28px system-ui';
+  x.fillText(state==='win'&&world<24?'▶ Tap for next world':'▶ Tap to play again',480,420);
+ }
+ x.shadowBlur=0;x.textAlign='left'}
+function show(kind){panel.style.display='block';
+ if(kind==='map'){panel.innerHTML='<h2>🗺️ 25 Worlds</h2><p>Beat a world to unlock the next. Tap an unlocked world to play it.</p><div class="grid">'+
+  WORLDS.map((w,i)=>`<button class="${i<=unlocked?'green':''}" ${i<=unlocked?`onclick="gotoWorld(${i})"`:''}>${i+1}. ${w[0]}${i<=unlocked?'':' 🔒'}</button>`).join('')+'</div>'}
+ if(kind==='rewards'){panel.innerHTML=`<h2>🏆 Rewards & Incentives</h2>
+  <p>🌻 Sunflower = <b>25 points</b> &nbsp; 🪙 Gold coin = <b>50 points</b> &nbsp; 🌵 Stomp a thorn critter = <b>100 points</b><br>
+  🐕 Duke double-jump boost = <b>5 points</b> &nbsp; 🏠 Clear a world = <b>500 points</b></p>
+  <p>⭐ <b>Stars:</b> 1,000 pts = Bronze Yard Star • 2,500 = Silver • 5,000 = Gold • 10,000 = <b>Yard Brothers Legend</b></p>
+  <p>❤️ You get 3 lives per run. Beat World 25, Grubbs' Fortress, to bring Tasha home for good!</p>
+  <p>Your progress saves on this device: unlocked through <b>World ${unlocked+1}</b>.</p>`}
+ if(kind==='faq'){panel.innerHTML=`<h2>❓ FAQ & Rules</h2>
+  <p><b>What's the story?</b> Marcus and Dre are Black landscaper brothers in South Louisiana — “We cut it, we edge it, we make it pretty.” Greedy Mr. Grubbs locked Marcus's baby mama Tasha on his overgrown estate. Run, jump and stomp through 25 vibrant worlds with big dog Duke to bring her home. Family first — nobody gets left behind.</p>
+  <p><b>How do I play?</b> ← → or on-screen buttons to run. Space / ↑ / JUMP to jump. Jump again in mid-air for Duke's boost. Land on top of purple thorn critters to stomp them — touching their sides costs a life. Don't fall in the ditches!</p>
+  <p><b>How do I win a world?</b> Reach Tasha's house at the end. Clear all 25 worlds to finish the rescue.</p>
+  <p><b>Is it free?</b> Yes — play free, no downloads, works on phones and computers. Tap ⛶ Fullscreen for the biggest view.</p>
+  <p><b>Who made it?</b> Created by <b>Al Lightfoot</b>. Original characters: Marcus, Dre, Duke and Tasha.</p>`}
+ panel.scrollIntoView({behavior:'smooth',block:'nearest'})}
+function gotoWorld(i){world=i;localStorage.setItem('yb-world',i);reset(true);state='play';panel.style.display='none';window.scrollTo({top:0,behavior:'smooth'})}
+step();
+</script></body></html>
