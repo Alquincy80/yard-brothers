@@ -59,7 +59,7 @@ function resize(){const dpr=Math.min(2,devicePixelRatio||1),w=innerWidth,h=inner
 addEventListener('resize',resize);
 function fs(){const el=document.getElementById('game');(el.requestFullscreen||el.webkitRequestFullscreen||(()=>{})).call(el)}
 const IMG={};let loaded=0;
-['cover','assets/bg1','assets/bg2','assets/marcus','assets/dre','assets/duke','assets/tasha','assets/thorn','assets/grubbs']
+['cover','bg1','bg2','marcus','dre','duke','tasha','thorn','grubbs']
 .forEach(n=>{const im=new Image();im.onload=()=>loaded++;im.src=n+(n==='cover'?'.jpg':n.includes('bg')?'.jpg':'.webp');IMG[n.split('/').pop()]=im});
 const WORLDS=[
 ["Tasha's Block",0,0],["Sunny Lawns",0,12],["Sunflower Fields",0,25],["Bayou Loop",1,-15],
